@@ -1,19 +1,273 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mon site</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Template TP Physique – Basthon</title>
+<style>
+:root{--bg:#eef3ef;--card:#fafcfa;--txt:#2e3b39;--mut:#74847f;--bd:#d6e1db;--acc:#4f8a7e;--acc2:#437a6f;--sh:0 4px 18px rgba(60,90,80,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#192022;--card:#222b2d;--txt:#dde7e3;--mut:#93a39e;--bd:#34413f;--acc:#5f9d90;--acc2:#6faea1;--sh:0 4px 18px rgba(0,0,0,.25)}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.6 "Segoe UI",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:2rem 1rem 3rem}
+h1{font-size:1.6rem;font-weight:500;text-align:center;margin:0 0 1.6rem;letter-spacing:.01em}
+h2{font-size:1.05rem;font-weight:600;margin:0 0 .8rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:1.3rem;margin-bottom:1.2rem;box-shadow:var(--sh)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+label{display:block;font-size:.85rem;color:var(--mut);margin:.5rem 0 .2rem}
+label.ck{display:flex;gap:.5rem;align-items:center}
+input,select{width:100%;padding:.55rem .7rem;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--txt);font:inherit;transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px rgba(79,138,126,.18)}
+input[type=checkbox]{width:auto}
+table{border-collapse:collapse;width:100%}th{font-size:.85rem;font-weight:500;color:var(--mut);text-align:left;padding:0 .2rem .2rem}
+td{padding:.2rem}
+#tab:not(.sux) .c_ux,#tab:not(.suy) .c_uy{display:none}
+button{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:.55rem 1.1rem;font:inherit;cursor:pointer;transition:background .2s}
+button:hover{background:var(--acc2)}
+button.alt{background:var(--bd);color:var(--txt);margin-top:.6rem}button.alt:hover{background:var(--mut);color:#fff}
+button.main{width:100%;padding:.8rem;font-size:1.05rem;margin-top:1.2rem}
+button.ok{background:#5b9a6d}
+@media (max-width:640px){.g{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
-  <header>
-    <h1>Mon premier site</h1>
-  </header>
-  <main>
-    <p>Bienvenue ! Ce site est hébergé sur GitHub Pages.</p>
-    <button id="btn">Clique-moi</button>
-  </main>
-  <script src="script.js"></script>
+<main>
+<h1>Template TP Physique (Basthon / Capytale)</h1>
+
+<div class="card">
+  <h2>1. Mesures</h2>
+  <div class="g">
+    <div><label>Titre de l'axe x</label><input id="lx" value="$m$ (kg)"></div>
+    <div><label>Titre de l'axe y</label><input id="ly" value="$L$ (m)"></div>
+  </div>
+  <table id="tab" style="margin-top:.6rem"><thead><tr>
+    <th class="c_x">x</th><th class="c_ux">u(x)</th><th class="c_y">y</th><th class="c_uy">u(y)</th>
+  </tr></thead><tbody id="body"></tbody></table>
+  <button class="alt" id="add">+ ligne</button> <button class="alt" id="clr">Vider</button>
+</div>
+
+<div class="card">
+  <h2>2. Incertitudes</h2>
+  <div class="g" id="incs"></div>
+</div>
+
+<div class="card">
+  <h2>3. Modèle et options</h2>
+  <div class="g">
+    <div><label>Modèle à ajuster</label><select id="mod"></select></div>
+    <div><label>Tirages Monte-Carlo (N)</label><input id="n" type="number" value="100" min="10"></div>
+    <div><label>Bibliothèque d'ajustement</label><select id="lib"><option value="sp">scipy (comme le cours)</option><option value="np">numpy seulement (sans scipy)</option></select></div>
+  </div>
+  <div id="cus" class="g" hidden>
+    <div><label>Paramètres (séparés par des virgules)</label><input id="cp" value="a, b"></div>
+    <div><label>Expression de y (x, np.exp, np.sin…)</label><input id="ce" value="a*np.exp(-x/b)"></div>
+    <div><label>Valeurs de départ (optionnel)</label><input id="c0" placeholder="ex : 1, 1"></div>
+  </div>
+  <button id="all" class="main">Copier tout le programme</button>
+</div>
+
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const clean=s=>s.trim().replace(',','.');
+const okn=s=>s!==''&&isFinite(Number(s));
+
+/* ---------- modèles ---------- */
+const MOD={
+ prop:{n:'Proportionnel  y = a·x',p:['a'],e:'a*x'},
+ aff:{n:'Affine  y = a·x + b',p:['a','b'],e:'a*x + b'},
+ par:{n:'Parabole  y = a·x² + b·x + c',p:['a','b','c'],e:'a*x**2 + b*x + c'},
+ pui:{n:'Puissance  y = A·xⁿ',p:['A','n'],e:'A*x**n',p0:'1, 1'},
+ exd:{n:'Exponentielle décroissante  y = A·exp(−x/τ)',p:['A','tau'],e:'A*np.exp(-x/tau)',p0:'y[0], (x[-1]-x[0])/2'},
+ exc:{n:'Exponentielle croissante  y = A·(1 − exp(−x/τ))',p:['A','tau'],e:'A*(1 - np.exp(-x/tau))',p0:'y[-1], (x[-1]-x[0])/3'},
+ sin:{n:'Sinusoïde  y = A·cos(2π·x/T + φ)',p:['A','T','phi'],e:'A*np.cos(2*np.pi*x/T + phi)',p0:'(np.max(y)-np.min(y))/2, (x[-1]-x[0])/3, 0'},
+ cus:{n:'Personnalisé…'}
+};
+$('mod').innerHTML=Object.entries(MOD).map(([k,m])=>`<option value="${k}">${m.n}</option>`).join('');
+$('mod').value='prop';
+
+/* ---------- blocs d'incertitude ---------- */
+function bloc(v){return `<div>
+ <label><b>Incertitude sur ${v}</b></label>
+ <select id="m_${v}"><option value="none">Aucune</option>
+ <option value="const">Même valeur pour toutes les mesures (règle, chrono…)</option>
+ <option value="pct">Pourcentage de la valeur mesurée</option>
+ <option value="mix">Constante + pourcentage (multimètre, étalonnage…)</option>
+ <option value="list">Valeur différente pour chaque mesure</option></select>
+ <div id="fa_${v}"><label>Constante a (même unité que ${v})</label><input id="a_${v}" class="num" placeholder="ex : 0,001"></div>
+ <div id="fp_${v}"><label>Pourcentage p (%)</label><input id="p_${v}" class="num" placeholder="ex : 2"></div>
+ <div id="fc_${v}"><label>Combinaison</label><select id="c_${v}"><option value="s">Δ = a + p·|${v}| (somme)</option><option value="q">Δ = √(a² + (p·${v})²) (quadrature)</option></select></div>
+ <div id="fr_${v}"><label class="ck"><input type="checkbox" id="r_${v}"> Δ est une demi-étendue (résolution, lecture) : u = Δ/√3</label></div>
+</div>`}
+$('incs').innerHTML=bloc('x')+bloc('y');
+$('m_y').value='const';
+
+/* ---------- tableau de saisie ---------- */
+const COLS=['x','ux','y','uy'];
+function mkRow(){const tr=document.createElement('tr');
+ COLS.forEach(c=>{const td=document.createElement('td');td.className='c_'+c;
+  const i=document.createElement('input');i.dataset.c=c;i.inputMode='decimal';i.autocomplete='off';td.appendChild(i);tr.appendChild(td)});
+ $('body').appendChild(tr)}
+mkRow();
+const cell=(tr,c)=>tr.querySelector(`[data-c=${c}]`);
+$('add').onclick=()=>{mkRow();};
+$('clr').onclick=()=>{$('body').innerHTML='';mkRow();rendre();cell($('body').firstElementChild,'x').focus()};
+$('body').addEventListener('focusin',e=>e.target.select&&e.target.select());
+$('body').addEventListener('keydown',e=>{
+ const i=e.target,tr=i.closest('tr'),c=i.dataset.c;
+ if(e.key==='Enter'||e.key==='ArrowDown'){e.preventDefault();let nx=tr.nextElementSibling;
+  if(!nx){if(!i.value.trim())return;mkRow();nx=tr.nextElementSibling}cell(nx,c).focus()}
+ else if(e.key==='ArrowUp'){e.preventDefault();const pv=tr.previousElementSibling;if(pv)cell(pv,c).focus()}
+ else if(e.key==='Backspace'&&!i.value&&$('body').children.length>1){e.preventDefault();const tg=tr.previousElementSibling||tr.nextElementSibling;tr.remove();cell(tg,c).focus();rendre()}});
+$('body').addEventListener('paste',e=>{
+ const t=(e.clipboardData||window.clipboardData).getData('text').trim();
+ if(!/[\t\n]/.test(t))return;e.preventDefault();
+ const vis=COLS.filter(c=>getComputedStyle(cell($('body').firstElementChild,c).parentNode).display!=='none');
+ const s=vis.indexOf(e.target.dataset.c);let tr=e.target.closest('tr');
+ t.split(/\r?\n/).forEach(l=>{if(!tr){mkRow();tr=$('body').lastElementChild}
+  l.split(/\t|;/).forEach((v,k)=>{if(vis[s+k])cell(tr,vis[s+k]).value=v.trim()});tr=tr.nextElementSibling});
+ rendre()});
+
+function col(c,err,nom){
+ const v=[...document.querySelectorAll(`#body [data-c=${c}]`)].map(i=>clean(i.value));
+ while(v.length&&!v[v.length-1])v.pop();
+ if(v.some(s=>!okn(s))){err.push(`Colonne ${nom} : une valeur est vide ou n'est pas un nombre.`)}
+ return v}
+
+/* ---------- génération du code Python ---------- */
+function inc(v,L,err){
+ const m=$('m_'+v).value,a=clean($('a_'+v).value)||'0',p=clean($('p_'+v).value)||'0',u='u'+v,d='d'+v,r=$('r_'+v).checked;
+ if(!okn(a)||!okn(p))err.push(`Incertitude sur ${v} : constante ou pourcentage invalide.`);
+ const R=e=>r?`(${e})/np.sqrt(3)`:e;
+ if(m==='none')return `${d} = np.zeros(np.size(${v}))  # np.zeros(np.size(${v})) crée un tableau de 0 qui a la dimension de ${v}`;
+ if(m==='const')return `${u} = ${r?a+'/np.sqrt(3)':a}  # incertitude sur ${v}\n${d} = ${u}*np.ones(np.size(${v}))  # np.ones(np.size(${v})) crée un tableau de 1 de la dimension de ${v}`;
+ if(m==='pct')return `${d} = ${R(`(${p}/100)*np.abs(${v})`)}  # incertitude de ${p} % de la valeur de ${v}`;
+ if(m==='mix')return `${d} = ${R($('c_'+v).value==='q'?`np.sqrt(${a}**2 + ((${p}/100)*${v})**2)`:`${a} + (${p}/100)*np.abs(${v})`)}  # incertitude : constante + pourcentage`;
+ return `${d} = ${R(`np.array([${L.length?L.join(', '):'u1, u2, ...'}])`)}  # incertitude de chaque mesure`}
+
+function sections(err){
+ const X=col('x',err,'x'),Y=col('y',err,'y');
+ const UX=$('m_x').value==='list'?col('ux',err,'u(x)'):[],UY=$('m_y').value==='list'?col('uy',err,'u(y)'):[];
+ if(X.length&&Y.length&&X.length!==Y.length)err.push(`x contient ${X.length} valeurs et y en contient ${Y.length} : il en faut autant.`);
+ if(UX.length&&UX.length!==X.length)err.push(`u(x) contient ${UX.length} valeurs pour ${X.length} mesures.`);
+ if(UY.length&&UY.length!==Y.length)err.push(`u(y) contient ${UY.length} valeurs pour ${Y.length} mesures.`);
+ const lx=$('lx').value.replace(/'/g,''),ly=$('ly').value.replace(/'/g,'');
+ const hx=$('m_x').value!=='none',hy=$('m_y').value!=='none',avecU=hx||hy;
+ const mk=$('mod').value,M=MOD[mk];let P,E,P0;
+ if(mk==='cus'){P=$('cp').value.split(',').map(s=>s.trim()).filter(Boolean);E=$('ce').value;P0=$('c0').value.trim()}
+ else{P=M.p;E=M.e;P0=M.p0||''}
+ const n=parseInt($('n').value)||100,NB=X.length||7,un=P.length===1;
+ const sig=hy?', sigma=dy':'',p0a=P0?`, p0=[${P0}]`:'',p0m=P0?', p0=a':'';
+ const noms=P.join(', ');
+ const S=[];
+ S.push({t:'1',c:
+`import numpy as np
+import matplotlib
+import matplotlib.pyplot as plt
+
+x = np.array([${X.length?X.join(', '):'x1, x2, ...'}])  # Enregistre les valeurs de x dans le tableau x
+y = np.array([${Y.length?Y.join(', '):'y1, y2, ...'}])  # Enregistre les valeurs de y dans le tableau y
+${inc('x',UX,err)}
+${inc('y',UY,err)}
+
+plt.figure(1)
+plt.clf()  # Efface les courbes des précédentes exécutions sur cette figure
+plt.errorbar(x, y, xerr=dx, yerr=dy, fmt='.', label='points de mesure')
+# plt.errorbar permet de placer des points dans un graphique et de dessiner les barres d'erreur
+plt.xlabel(r'${lx}')  # Affiche le nom de l'axe x
+plt.ylabel(r'${ly}')  # Affiche le nom de l'axe y
+`});
+ const trace=mk==='prop'?`plt.plot(x, a*x, 'b--', label='modèle linéaire')`
+  :mk==='aff'?`plt.plot(x, func(x, *a), 'b--', label='modèle affine')`
+  :`xx = np.linspace(np.min(x), np.max(x), 200)  # points régulièrement espacés pour une courbe lisse
+plt.plot(xx, func(xx, *a), 'b--', label='modèle ajusté')`;
+ S.push({t:'2',c:
+`import scipy.optimize
+
+def func(x, ${noms}):
+    y = ${E}
+    return y
+# fin de la fonction, attention à l'indentation
+
+a, varA = scipy.optimize.curve_fit(func, x, y${p0a}${sig})
+# Ajustement (calcul de ${noms}) des données (x, y) par la fonction func
+print(a)  # Affiche ${un?'la valeur de a':'les paramètres ('+noms+', dans cet ordre)'}
+${trace}
+# Ajoute la représentation graphique du modèle au graphe
+plt.legend(loc='best')  # Ajoute une légende
+plt.show()
+`});
+ if(avecU){
+ const dr=[];
+ if(hx)dr.push(`    x_draws[i, :] = np.random.normal(x[i], 2*dx[i], n)`);
+ if(hy)dr.push(`    y_draws[i, :] = np.random.normal(y[i], 2*dy[i], n)`);
+ const decl=(hx?`x_draws = np.zeros([${NB}, n])  # Déclaration du tableau à ${NB} lignes et n colonnes rempli de 0\n`:'')+(hy?`y_draws = np.zeros([${NB}, n])  # Déclaration du tableau à ${NB} lignes et n colonnes rempli de 0\n`:'');
+ S.push({t:'3',c:
+`n = ${n}
+${un?`a_mc = np.zeros(n+1)  # Déclaration du tableau des paramètres a_mc pour Monte Carlo
+a_mc[n] = a[0]`:`a_mc = np.zeros([n+1, ${P.length}])  # Déclaration du tableau des paramètres a_mc pour Monte Carlo (une colonne par paramètre)
+a_mc[n, :] = a`}
+${decl}# qui contiendra toutes les valeurs tirées
+for i in range(0, ${NB}):  # Boucle for, attention à l'indentation
+${dr.join('\n')}
+# Tirage selon une distribution gaussienne et dans l'intervalle des incertitudes
+for j in range(0, n):
+    aj, varAj = scipy.optimize.curve_fit(func, ${hx?'x_draws[:, j]':'x'}, ${hy?'y_draws[:, j]':'y'}${p0m}${sig})
+    ${un?'a_mc[j] = aj[0]':'a_mc[j, :] = aj'}
+# Ajustement des données pour chaque ensemble de ${NB} valeurs tirées et stockage dans a_mc
+print(${un?'np.std(a_mc)':'np.std(a_mc, axis=0)'})  # Affichage de l'écart-type de la distribution ${un?'du paramètre a':'des paramètres'} obtenue
+`});
+ const mod_=mk==='prop'?'a*x':'func(x, *a)';
+ const zl=!hx?`z = np.abs((y - ${mod_})/dy)  # On applique la formule verticale car les seules incertitudes sont sur y`
+  :mk==='prop'?`uz = np.sqrt(dy**2 + (a[0]*dx)**2)  # Incertitude sur y combinée à celle sur x (ramenée sur y par la pente a)
+z = np.abs((y - a*x)/uz)`
+  :`h = 1e-6*(np.max(x) - np.min(x))
+pente = (func(x + h, *a) - func(x - h, *a))/(2*h)  # Pente du modèle en chaque point
+uz = np.sqrt(dy**2 + (pente*dx)**2)  # Incertitude sur y combinée à celle sur x (ramenée sur y par la pente)
+z = np.abs((y - func(x, *a))/uz)`;
+ S.push({t:'4',c:
+`${zl}
+plt.figure(2)
+plt.clf()
+plt.plot(x, z, 'bo')
+plt.xlabel(r'${lx}')
+plt.ylabel(r'$z$')
+plt.show()
+`})}
+ return S}
+
+/* ---------- affichage ---------- */
+async function copier(t,b,l){
+ try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}
+ b.textContent='Copié ✓';b.classList.add('ok');setTimeout(()=>{b.textContent=l;b.classList.remove('ok')},1500)}
+
+function rendre(){
+ ['x','y'].forEach(v=>{const m=$('m_'+v).value;
+  $('fa_'+v).hidden=!['const','mix'].includes(m);$('fp_'+v).hidden=!['pct','mix'].includes(m);
+  $('fc_'+v).hidden=m!=='mix';$('fr_'+v).hidden=m==='none';
+  $('tab').classList.toggle('su'+v,m==='list')});
+ $('cus').hidden=$('mod').value!=='cus';
+}
+$('all').onclick=()=>{
+ const err=[],S=sections(err),b=$('all'),L='Copier tout le programme';
+ if(err.length){b.textContent='⚠ '+err[0];setTimeout(()=>b.textContent=L,3500);return}
+ copier(S.map(s=>s.c).join('\n'),b,L)};
+/* chiffres sans Maj : on lit la touche physique, pas le caractère produit par la disposition du clavier */
+document.addEventListener('keydown',e=>{
+ const t=e.target;
+ if(t.tagName!=='INPUT'||!(t.closest('#body')||t.classList.contains('num')))return;
+ if(e.ctrlKey||e.altKey||e.metaKey)return;
+ let ch=null;
+ if(/^Digit[0-9]$/.test(e.code))ch=e.code.slice(5);
+ else if(e.code==='Minus')ch='-';
+ if(ch===null)return;
+ e.preventDefault();
+ t.setRangeText(ch,t.selectionStart,t.selectionEnd,'end');
+ t.dispatchEvent(new Event('input',{bubbles:true}));
+});
+document.addEventListener('input',rendre);document.addEventListener('change',rendre);
+rendre();
+</script>
 </body>
 </html>
